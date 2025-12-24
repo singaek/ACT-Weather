@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ACT Weather</title>
+     <link rel="manifest" href="/manifest.json">
+    <link rel="icon" href="https://i.postimg.cc/sg7C4D2D/Untitled-design-9.png" type="image/png">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/weather-icons/2.0.10/css/weather-icons.min.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600;700&family=Poppins:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        /* กำหนดฟอนต์หลักและฟอนต์สำหรับตัวเลข/หัวข้อ */
+        body {
+            font-family: 'Kanit', sans-serif;
+            overflow-x: hidden;
+            transition: background 1.5s ease-in-out;
+            /* เพิ่ม fallback background-color เผื่อกรณี linear-gradient ไม่โหลด */
+            background-color: #333;
+        }
+        .font-display {
+            font-family: 'Poppins', sans-serif;
+        }
+
+        /* --- Dynamic Themes & Backgrounds --- */
+        #main-container {
+            position: relative;
+            z-index: 2;
+        }
+        #background-effects {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            overflow: hidden;
+        }
+
+        /* Theme: Day Clear */
+        .theme-day-clear { background: linear-gradient(170deg, #6DD5FA, #2980B9); }
+        /* Theme: Day Cloudy */
+        .theme-day-cloudy { background: linear-gradient(170deg, #bdc3c7, #2c3e50); }
+        /* Theme: Night Clear */
+        .theme-night-clear { background: linear-gradient(170deg, #0F2027, #203A43, #2C5364); }
+        /* Theme: Night Cloudy */
+        .theme-night-cloudy { background: linear-gradient(170deg, #36454F, #2C3E50); }
+        /* Theme: Rain (Day/Night) */
+        .theme-rain { background: linear-gradient(170deg, #5D6D7E, #34495E); }
+        /* Theme: Fog */
+        .theme-fog { background: linear-gradient(170deg, #BCC6CC, #95A5A6); }
+        /* Theme: Thunderstorm */
+        .theme-thunderstorm { background: linear-gradient(170deg, #232526, #414345); }
+
+        /* Frosted Glass Card Styling */
+        .card {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(25px);
+            -webkit-backdrop-filter: blur(25px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            transition: all 0.3s ease;
+        }
+        /* ปรับสี card สำหรับธีมกลางวันและหมอก เพื่อให้มองเห็นชัดเจนขึ้น */
+        .theme-day-clear .card, .theme-day-cloudy .card {
+            background: rgba(255, 255, 255, 0.25);
+            border-color: rgba(255, 255, 255, 0.4);
+        }
+        .theme-fog .card {
+            background: rgba(255, 255, 255, 0.4);
+            border-color: rgba(255, 255, 255, 0.6);
+        }
+
+        /* Hide scrollbar */
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Animations */
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes fadeInUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        .fade-in { animation: fadeIn 1s ease-in-out forwards; }
+        .fade-in-up { animation: fadeInUp 0.8s ease-in-out forwards; animation-delay: var(--delay, 0s); opacity: 0; }
+
+        /* Rain & Stars Animation */
+        .drop, .star { position: absolute; background: white; border-radius: 50%; }
+        .drop {
+            width: 2px;
+            height: 60px;
+            background: linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0.5));
+            animation: fall linear infinite;
+        }
+        @keyframes fall { to { transform: translateY(110vh); } }
+        .star { animation: twinkle 2s infinite ease-in-out; }
+        @keyframes twinkle { 50% { opacity: 0.2; } }
+
+        /* Sun Glow */
+        .sun-glow {
+            position: absolute;
+            top: -15%;
+            right: -15%;
+            width: 40vmax;
+            height: 40vmax;
+            background: radial-gradient(circle, rgba(255, 255, 224, 0.2) 0%, rgba(255, 255, 224, 0) 70%);
+            border-radius: 50%;
+            transition: opacity 1.5s ease-in-out;
+        }
+
+        /* AQI Status Dot */
+        .aqi-dot {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+        }
+
+        /* Responsive adjustments */
+        @media (max-width: 1023px) { /* Adjust for smaller screens (tablets and mobiles) */
+            #weather-content {
+                display: flex; /* ใช้ flexbox แทน grid */
+                flex-direction: column; /* เรียงเป็นแนวตั้ง */
+            }
+            .lg\:col-span-2, .lg\:col-span-3 {
+                width: 100%; /* ให้เต็มความกว้าง */
+            }
+            .hourly-forecast-container {
+                justify-content: flex-start; /* Align hourly items to start */
+            }
+        }
+
+        @media (max-width: 639px) { /* Adjust for mobile phones */
+            #current-temperature, #current-weather-icon {
+                font-size: 5rem; /* ลดขนาดฟอนต์ไอคอนและอุณหภูมิสำหรับมือถือ */
+            }
+            .card {
+                padding: 1rem; /* ลด padding ของ card */
+            }
+            .text-3xl {
+                font-size: 1.75rem; /* ลดขนาด heading */
+            }
+            .text-2xl {
+                font-size: 1.5rem; /* ลดขนาด description */
+            }
+            .text-xl {
+                font-size: 1.125rem; /* ลดขนาด text ทั่วไป */
+            }
+        }
+    </style>
+</head>
+<body class="text-white">
+
+<div id="background-effects"></div>
+
+<div id="main-container" class="min-h-screen flex items-center justify-center p-4">
+    <div id="weather-wrapper" class="w-full max-w-6xl mx-auto opacity-0">
+        <div id="loading-message" class="text-center text-2xl py-12">
+            <p class="mb-4 font-display">Loading Weather Data...</p>
+            <div class="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-white/50 mx-auto"></div>
+        </div>
+        <div id="error-message" class="card p-6 rounded-2xl text-center text-xl hidden">
+            <p>⚠️ ไม่สามารถดึงข้อมูลได้ โปรดลองอีกครั้ง</p>
+        </div>
+
+        <div id="weather-content" class="lg:grid lg:grid-cols-5 gap-6 hidden">
+
+            <div class="lg:col-span-2 card rounded-3xl p-4 sm:p-6 md:p-8 flex flex-col justify-center text-center fade-in-up" style="--delay: 0.2s;">
+                <h1 class="text-2xl sm:text-3xl font-bold mb-1">อัสสัมชัญธนบุรี</h1>
+                <p id="current-day" class="text-base sm:text-lg opacity-80 mb-4 sm:mb-6"></p>
+
+                <div id="current-weather-icon" class="mb-2 text-6xl sm:text-7xl md:text-8xl leading-none">
+                    </div>
+                <p id="current-temperature" class="font-display font-extrabold text-5xl sm:text-6xl md:text-7xl lg:text-8xl tracking-tighter my-2"></p>
+                <p id="current-description" class="text-xl sm:text-2xl font-semibold capitalize mb-4 sm:mb-6"></p>
+
+                <div class="w-full h-px bg-white/20 my-4"></div>
+
+                <div class="text-left space-y-3 text-sm sm:text-base">
+                    <div class="flex justify-between"><span><i class="wi wi-thermometer mr-2"></i>รู้สึกเหมือน</span> <span id="current-feels-like" class="font-semibold font-display"></span></div>
+                    <div class="flex justify-between"><span><i class="wi wi-humidity mr-2"></i>ความชื้น</span> <span id="current-humidity" class="font-semibold font-display"></span></div>
+                    <div class="flex justify-between"><span><i class="wi wi-strong-wind mr-2"></i>ความเร็วลม</span> <span id="current-wind-speed" class="font-semibold font-display"></span></div>
+                </div>
+            </div>
+
+            <div class="lg:col-span-3 flex flex-col gap-6">
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
+                    <div class="card rounded-2xl p-4 text-center fade-in-up" style="--delay: 0.4s;">
+                        <p class="opacity-80 text-sm">โอกาสเกิดฝน</p>
+                        <p id="rain-chance-today" class="font-display text-3xl sm:text-4xl font-bold mt-1"></p>
+                    </div>
+                    <div class="card rounded-2xl p-4 text-center fade-in-up" style="--delay: 0.5s;">
+                        <p class="opacity-80 text-sm">พระอาทิตย์ขึ้น</p>
+                        <p id="sunrise-time" class="font-display text-3xl sm:text-4xl font-bold mt-1"></p>
+                    </div>
+                    <div class="card rounded-2xl p-4 text-center fade-in-up" style="--delay: 0.6s;">
+                        <p class="opacity-80 text-sm">พระอาทิตย์ตก</p>
+                        <p id="sunset-time" class="font-display text-3xl sm:text-4xl font-bold mt-1"></p>
+                    </div>
+                </div>
+
+                <div class="card rounded-2xl p-4 sm:p-6 fade-in-up" style="--delay: 0.7s;">
+                    <h3 class="font-bold mb-4 text-base sm:text-lg">พยากรณ์รายชั่วโมง</h3>
+                    <div id="hourly-forecast-container" class="flex overflow-x-auto pb-2 -mx-4 sm:-mx-6 px-4 sm:px-6 scrollbar-hide">
+                        </div>
+                </div>
+
+                <div class="card rounded-2xl p-4 sm:p-6 fade-in-up" style="--delay: 0.8s;">
+                    <h3 class="font-bold mb-4 text-base sm:text-lg">พยากรณ์ 7 วันข้างหน้า</h3>
+                    <div id="daily-forecast-container" class="space-y-3">
+                        </div>
+                </div>
+
+                <div class="card rounded-2xl p-4 fade-in-up" style="--delay: 0.9s;">
+                    <h3 class="font-bold mb-2 text-base sm:text-lg">คุณภาพอากาศ (AQI)</h3>
+                    <div class="flex flex-col sm:flex-row justify-around items-center text-center gap-4 sm:gap-0">
+                        <div>
+                            <p class="opacity-80 text-sm">สถานะ</p>
+                            <p id="aqi-status" class="font-bold text-lg sm:text-xl">N/A</p>
+                        </div>
+                        <div>
+                            <p class="opacity-80 text-sm">PM2.5</p>
+                            <p id="aqi-pm25" class="font-semibold text-lg sm:text-xl font-display">N/A</p>
+                        </div>
+                        <div>
+                            <p class="opacity-80 text-sm">ดัชนี (EU)</p>
+                            <p id="aqi-eu" class="font-semibold text-lg sm:text-xl font-display">N/A</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    // DOM elements
+    const body = document.body;
+    const weatherWrapper = document.getElementById('weather-wrapper');
+    const loadingMessage = document.getElementById('loading-message');
+    const errorMessage = document.getElementById('error-message');
+    const weatherContent = document.getElementById('weather-content');
+    const backgroundEffects = document.getElementById('background-effects');
+
+    const currentDay = document.getElementById('current-day');
+    const currentWeatherIcon = document.getElementById('current-weather-icon');
+    const currentTemperature = document.getElementById('current-temperature');
+    const currentDescription = document.getElementById('current-description');
+    const currentHumidity = document.getElementById('current-humidity');
+    const currentWindSpeed = document.getElementById('current-wind-speed');
+    const currentFeelsLike = document.getElementById('current-feels-like');
+
+    const rainChanceToday = document.getElementById('rain-chance-today');
+    const sunriseTime = document.getElementById('sunrise-time');
+    const sunsetTime = document.getElementById('sunset-time');
+    const hourlyForecastContainer = document.getElementById('hourly-forecast-container');
+    const dailyForecastContainer = document.getElementById('daily-forecast-container');
+
+    const aqiPm25 = document.getElementById('aqi-pm25');
+    const aqiEu = document.getElementById('aqi-eu');
+    const aqiStatus = document.getElementById('aqi-status');
+
+    const lat = 13.7319278; // Latitude for Assumption College Thonburi
+    const lon = 100.3710743; // Longitude for Assumption College Thonburi
+
+    const weatherInfoMap = {
+        0: { day: 'wi-day-sunny', night: 'wi-night-clear', description: 'ท้องฟ้าแจ่มใส', theme: 'clear' },
+        1: { day: 'wi-day-sunny-overcast', night: 'wi-night-alt-partly-cloudy', description: 'เมฆส่วนใหญ่', theme: 'cloudy' },
+        2: { day: 'wi-day-cloudy', night: 'wi-night-alt-cloudy', description: 'มีเมฆบางส่วน', theme: 'cloudy' },
+        3: { day: 'wi-cloudy', night: 'wi-cloudy', description: 'มีเมฆมาก', theme: 'cloudy' },
+        45: { day: 'wi-day-fog', night: 'wi-night-fog', description: 'มีหมอก', theme: 'fog' },
+        48: { day: 'wi-day-fog', night: 'wi-night-fog', description: 'มีหมอก', theme: 'fog' },
+        51: { day: 'wi-day-sprinkle', night: 'wi-night-alt-sprinkle', description: 'ฝนตกปรอยๆ', theme: 'rain' },
+        61: { day: 'wi-day-rain', night: 'wi-night-alt-rain', description: 'ฝนตก', theme: 'rain' },
+        63: { day: 'wi-day-rain', night: 'wi-night-alt-rain', description: 'ฝนตกปานกลาง', theme: 'rain' },
+        65: { day: 'wi-day-rain', night: 'wi-night-alt-rain', description: 'ฝนตกหนัก', theme: 'rain' },
+        80: { day: 'wi-day-showers', night: 'wi-night-alt-showers', description: 'ฝนโปรย', theme: 'rain' },
+        95: { day: 'wi-day-thunderstorm', night: 'wi-night-alt-thunderstorm', description: 'พายุฝนฟ้าคะนอง', theme: 'thunderstorm' },
+    };
+
+    const getWeatherInfo = (code, isDay) => {
+        const info = weatherInfoMap[code] || { day: 'wi-na', night: 'wi-na', description: 'ไม่ทราบข้อมูล', theme: 'cloudy' };
+        const iconClass = isDay ? info.day : info.night;
+        return { ...info, iconClass };
+    };
+
+    const getAqiStatusInfo = (aqiValue) => {
+        if (aqiValue <= 20) return { text: 'ดีเยี่ยม', color: 'bg-cyan-400' };
+        if (aqiValue <= 40) return { text: 'ดี', color: 'bg-green-400' };
+        if (aqiValue <= 60) return { text: 'ปานกลาง', color: 'bg-yellow-400' };
+        if (aqiValue <= 80) return { text: 'พอใช้', color: 'bg-orange-400' };
+        return { text: 'ไม่ดี', color: 'bg-red-500' };
+    };
+
+    const createBackgroundEffects = (theme, isDay) => {
+        backgroundEffects.innerHTML = ''; // Clear previous effects
+        if (theme === 'rain' || theme === 'thunderstorm') {
+            let drops = '';
+            for (let i = 0; i < 80; i++) {
+                const left = Math.random() * 100;
+                const duration = 0.5 + Math.random() * 0.5;
+                const delay = Math.random() * 2;
+                drops += `<div class="drop" style="left: ${left}vw; animation-duration: ${duration}s; animation-delay: ${delay}s;"></div>`;
+            }
+            backgroundEffects.innerHTML = drops;
+        } else if (theme === 'clear' && !isDay) {
+            let stars = '';
+            for (let i = 0; i < 100; i++) {
+                const top = Math.random() * 100;
+                const left = Math.random() * 100;
+                const size = 1 + Math.random() * 2;
+                const delay = Math.random() * 2;
+                stars += `<div class="star" style="top: ${top}vh; left: ${left}vw; width: ${size}px; height: ${size}px; animation-delay: ${delay}s;"></div>`;
+            }
+            backgroundEffects.innerHTML = stars;
+        } else if (theme === 'clear' && isDay) {
+            backgroundEffects.innerHTML = `<div class="sun-glow"></div>`;
+        }
+    };
+
+    const fetchWeatherData = async () => {
+        loadingMessage.classList.remove('hidden');
+        errorMessage.classList.add('hidden');
+        weatherContent.classList.add('hidden');
+        weatherWrapper.classList.add('opacity-0'); // Ensure wrapper is hidden initially
+
+        try {
+            const apiUrl = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code,precipitation_probability&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,sunrise,sunset&timezone=Asia%2FBangkok&forecast_days=7`;
+            const aqiUrl = `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${lat}&longitude=${lon}&hourly=pm2_5,european_aqi&timezone=Asia%2FBangkok`;
+
+            const [forecastResponse, aqiResponse] = await Promise.all([fetch(apiUrl), fetch(aqiUrl)]);
+            if (!forecastResponse.ok || !aqiResponse.ok) throw new Error('API request failed');
+
+            const forecastData = await forecastResponse.json();
+            const aqiData = await aqiResponse.json();
+
+            // --- Update UI with data ---
+            const { current, daily, hourly } = forecastData;
+            const isDay = current.is_day === 1; // 1 for day, 0 for night
+            const currentWeather = getWeatherInfo(current.weather_code, isDay);
+
+            // Set Theme & Background
+            // Remove all existing theme classes first to prevent conflicts
+            body.classList.remove('theme-day-clear', 'theme-day-cloudy', 'theme-night-clear', 'theme-night-cloudy', 'theme-rain', 'theme-fog', 'theme-thunderstorm');
+            const themeClass = `theme-${isDay ? 'day' : 'night'}-${currentWeather.theme}`;
+            if (currentWeather.theme === 'rain' || currentWeather.theme === 'thunderstorm') { // Rain and Thunderstorm themes are universal
+                body.classList.add(`theme-${currentWeather.theme}`);
+            } else if (currentWeather.theme === 'fog') { // Fog theme is universal
+                body.classList.add(`theme-${currentWeather.theme}`);
+            } else { // Day/Night specific themes
+                body.classList.add(themeClass);
+            }
+            createBackgroundEffects(currentWeather.theme, isDay);
+
+            // Current Weather
+            currentDay.textContent = new Date().toLocaleDateString('th-TH', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
+            currentWeatherIcon.innerHTML = `<i class="wi ${currentWeather.iconClass}"></i>`;
+            currentTemperature.textContent = `${Math.round(current.temperature_2m)}°`;
+            currentDescription.textContent = currentWeather.description;
+            currentFeelsLike.textContent = `${Math.round(current.apparent_temperature)}°C`;
+            currentHumidity.textContent = `${current.relative_humidity_2m}%`;
+            currentWindSpeed.textContent = `${current.wind_speed_10m.toFixed(1)} km/h`;
+
+            // Quick Info
+            rainChanceToday.textContent = `${daily.precipitation_probability_max[0]}%`;
+            sunriseTime.textContent = new Date(daily.sunrise[0]).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+            sunsetTime.textContent = new Date(daily.sunset[0]).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+
+            // Hourly Forecast
+            hourlyForecastContainer.innerHTML = '';
+            const now = new Date();
+            const startIndex = hourly.time.findIndex(t => new Date(t) >= now);
+
+            // Get sunrise and sunset hours for today for icon display
+            const sunriseHourToday = new Date(daily.sunrise[0]).getHours();
+            const sunsetHourToday = new Date(daily.sunset[0]).getHours();
+            const todayDate = new Date(daily.time[0]).getDate();
+
+            for (let i = startIndex; i < startIndex + 12 && i < hourly.time.length; i++) {
+                const time = new Date(hourly.time[i]);
+                const forecastHour = time.getHours();
+                // Determine if it's day or night for hourly forecast icons
+                const isHourlyDay = (forecastHour >= 6 && forecastHour < 18); // Simple logic for day/night
+                const hourlyWeather = getWeatherInfo(hourly.weather_code[i], isHourlyDay);
+                const pop = hourly.precipitation_probability[i];
+
+                let timeIndicatorIcon = '';
+                // Only show sunrise/sunset icon for today's forecast
+                if (time.getDate() === todayDate) {
+                    if (forecastHour === sunriseHourToday) timeIndicatorIcon = '<i class="wi wi-sunrise text-orange-300 ml-2"></i>';
+                    else if (forecastHour === sunsetHourToday) timeIndicatorIcon = '<i class="wi wi-sunset text-orange-300 ml-2"></i>';
+                }
+
+                let popIndicator = '';
+                if (pop > 15) { // Only show precipitation chance if it's significant
+                    popIndicator = `<span class="text-xs text-cyan-300 font-semibold flex items-center mt-1"><i class="wi wi-raindrop mr-1"></i>${pop}%</span>`;
+                }
+
+                hourlyForecastContainer.innerHTML += `
+                    <div class="flex-shrink-0 text-center mx-3 w-20">
+                        <p class="font-semibold font-display flex items-center justify-center">${forecastHour}:00 ${timeIndicatorIcon}</p>
+                        <i class="wi ${hourlyWeather.iconClass} text-3xl my-1"></i>
+                        <p class="font-bold font-display">${Math.round(hourly.temperature_2m[i])}°C</p>
+                        ${popIndicator}
+                    </div>`;
+            }
+
+            // Daily Forecast
+            dailyForecastContainer.innerHTML = '';
+            daily.time.forEach((timeStr, index) => {
+                const date = new Date(timeStr);
+                // Daily forecast icons should generally be 'day' versions as they represent the overall day
+                const dailyWeather = getWeatherInfo(daily.weather_code[index], true);
+                const popMax = daily.precipitation_probability_max[index];
+
+                let popIndicator = '';
+                if (popMax > 15) {
+                    popIndicator = `<span class="text-xs text-cyan-300 font-semibold ml-2">${popMax}%</span>`;
+                }
+
+                dailyForecastContainer.innerHTML += `
+                    <div class="flex items-center justify-between text-lg">
+                        <span class="font-semibold w-1/3">${index === 0 ? 'วันนี้' : date.toLocaleDateString('th-TH', { weekday: 'short' })}</span>
+                        <div class="flex items-center justify-center w-1/3">
+                            <i class="wi ${dailyWeather.iconClass} text-2xl"></i>
+                            ${popIndicator}
+                        </div>
+                        <span class="font-semibold font-display text-right w-1/3">${Math.round(daily.temperature_2m_max[index])}° / ${Math.round(daily.temperature_2m_min[index])}°</span>
+                    </div>`;
+            });
+
+            // AQI Data
+            const aqiIndex = aqiData.hourly.time.findIndex(t => new Date(t) >= now);
+            if (aqiIndex !== -1 && aqiData.hourly.european_aqi[aqiIndex] !== null) { // Check for null AQI data
+                const currentAqiEu = aqiData.hourly.european_aqi[aqiIndex];
+                const aqiStatusInfo = getAqiStatusInfo(currentAqiEu);
+                aqiStatus.innerHTML = `<span class="aqi-dot ${aqiStatusInfo.color}"></span>${aqiStatusInfo.text}`;
+                aqiPm25.textContent = `${aqiData.hourly.pm2_5[aqiIndex].toFixed(1)}`;
+                aqiEu.textContent = currentAqiEu;
+            } else {
+                aqiStatus.innerHTML = `<span class="aqi-dot bg-gray-500"></span>ไม่มีข้อมูล`;
+                aqiPm25.textContent = `N/A`;
+                aqiEu.textContent = `N/A`;
+            }
+
+
+            // Show content
+            loadingMessage.classList.add('hidden');
+            weatherContent.classList.remove('hidden');
+            weatherWrapper.classList.remove('opacity-0');
+            weatherWrapper.classList.add('fade-in');
+
+        } catch (err) {
+            console.error("Error fetching weather data:", err);
+            loadingMessage.classList.add('hidden');
+            errorMessage.classList.remove('hidden');
+            weatherWrapper.classList.remove('opacity-0'); // Show error message even if content is opaque
+            weatherWrapper.classList.add('fade-in'); // Still animate in for consistent feel
+        }
+    };
+
+    window.onload = fetchWeatherData;
+    setInterval(fetchWeatherData, 900000); // Refresh every 15 minutes (900,000 milliseconds)
+</script>
+</body>
+</html>
